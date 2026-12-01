@@ -117,6 +117,18 @@ something in the repo. Before answering:
 3. Read it with `list_events`. Then carry on without asking me to confirm
    which session I meant, unless two or more match about equally well.
 
+## Session titles
+
+When my first message in a session starts with `title: <text>` (or `[title: <text>]`),
+rename this session before doing anything else:
+
+1. Load the tool: `ToolSearch` with `select:mcp__ccd_session_mgmt__set_session_title`
+2. Call it with `session_id: "self"` and `title: "<text>"`, using my text as written
+3. Treat the rest of the message as the actual request. Don't mention the rename
+   unless it fails.
+
+If I say "rename this session to X" or "title this X" mid-session, do the same.
+
 ## Rules for Rover Web
 
 When you are working in the `web` repo, please strictly follow these conventions:
