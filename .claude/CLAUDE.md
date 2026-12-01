@@ -206,3 +206,8 @@ m shell_plus --plain < "/path/to/scratchpad/verify.py"
   `--navigate` for SPA routes); `yard pull` downloads the whole site and
   `yard data get <file> --site <site>` reads a data file. If `yard whoami`
   fails, ask me to run `yard login`, which needs a browser.
+
+## MCP Tips
+
+- **Splunk MCP:** history only goes back 90 days. Searches for anything older
+  come back empty, so don't read an empty result as "it never happened."
