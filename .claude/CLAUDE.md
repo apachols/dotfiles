@@ -139,6 +139,21 @@ When you are working in the `web` repo, please strictly follow these conventions
 
 The `web` repository is FULL of files with common / repeated / duplicate file names - forms.py, models.py, etc. Always print file names namespaced to the django app folder they are in: seo/models.py, api/current/serializers/models.py.
 
+### Git History Searches
+
+My `web` clones are partial (`blob:none`): git downloads any old file version
+it needs from GitHub, one request and one pack file per blob. A whole-history
+`git log -S`/`-G`/`-p`, `git blame`, or `git log --follow` can fetch tens of
+thousands of blobs, run for hours after the Bash timeout moves it to the
+background, and leave enough packs behind to make `git push` hang.
+
+- Always limit these commands to paths (`-- src/aplaceforrover/stays/`) and,
+  where you can, a range (`origin/master~500..origin/master`).
+- To find where a string lives now, use `git grep` on the current tree first,
+  then run the path-limited `git log -S` on just those files.
+- Never let one of these run in the background. If it times out, stop it.
+- If `git count-objects -v` shows more than a few hundred packs, tell me.
+
 ### TypeScript Type Checking
 
 When TypeScript type check errors show up in files unrelated to the current PR,
