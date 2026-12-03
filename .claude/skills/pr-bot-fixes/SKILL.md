@@ -101,20 +101,32 @@ the report. Don't guess silently.
 Print exactly this format, one block per comment, numbered from 1, in the order of
 Step 1:
 
-```
+````
 <1> <short name of the comment, 2-6 words>
 <the comment's html_url>
 
 * Status:  <fixed | no action taken | partially fixed>
-* Comment:  "<the reply to post on the thread>"
+* Comment:
+
+```text
+<the reply to post on the thread>
+```
 
 
 <2> <short name>
 <url>
 
 * Status:  fixed
-* Comment: "good idea, implemented in the next commit"
+* Comment:
+
+```text
+good idea, implemented in the next commit
 ```
+````
+
+Print each reply in its own fenced `text` block, with no quotation marks, so the app
+shows a copy button on it. Start the fence at the beginning of the line, after a
+blank line, so it renders as a block of its own rather than inside the bullet.
 
 - **Short name**: what the bot asked for, e.g. "rename _get to _find" or
   "consolidate rate display logic".
