@@ -56,6 +56,7 @@ CONFIG_KEYS = {
     "closedDays": 3,          # pinned PRs that close unmerged stay up this long
     "mergedDays": 30,         # merged PRs stay on /merged this long
     "changelogDays": 10,      # a new change log starts this far back, or at the PR's start
+    "ciWorkflow": "web-ci",   # CI status follows only this GitHub Actions workflow
     # People on GitHub who post as machines. Their comments never count as
     # "person commented" and stay out of the change log.
     "machineUsers": [],
@@ -69,11 +70,11 @@ CONFIG_KEYS = {
 
 DEFAULT_STATUS_EVENTS = [
     {"id": "ci_started", "label": "CI started", "enabled": True,
-     "rule": "The combined check status on the head commit went to pending."},
+     "rule": "The CI workflow (ciWorkflow) started on the head commit."},
     {"id": "ci_passed", "label": "CI passing", "enabled": True,
-     "rule": "The combined check status on the head commit went to success."},
+     "rule": "The CI workflow (ciWorkflow) finished on the head commit and succeeded."},
     {"id": "ci_failed", "label": "CI failed", "enabled": True,
-     "rule": "The combined check status on the head commit went to failure or error."},
+     "rule": "The CI workflow (ciWorkflow) finished on the head commit and did not succeed."},
     {"id": "merge_conflicts", "label": "Merge conflicts", "enabled": True,
      "rule": "GitHub reports the PR as conflicting with its base branch."},
     {"id": "person_commented", "label": "Person commented", "enabled": True,
@@ -167,10 +168,13 @@ class State:
             self.data = {}
         self.data.pop("config", None)
         self.data.setdefault("statusEvents", [dict(e) for e in DEFAULT_STATUS_EVENTS])
-        known = {e["id"] for e in self.data["statusEvents"]}
+        stored = {e["id"]: e for e in self.data["statusEvents"]}
         for event in DEFAULT_STATUS_EVENTS:
-            if event["id"] not in known:
+            if event["id"] not in stored:
                 self.data["statusEvents"].append(dict(event))
+            else:  # wording comes from the code; only "enabled" is the owner's
+                stored[event["id"]]["label"] = event["label"]
+                stored[event["id"]]["rule"] = event["rule"]
         self.data.setdefault("prs", {})
         self.data.setdefault("entries", [])
         self.data.setdefault("requestLog", [])
@@ -264,10 +268,10 @@ query($owner: String!, $name: String!, $n: Int!, $since: DateTime, $after: Strin
     pullRequest(number: $n) {
       number title url state isDraft createdAt updatedAt mergedAt closedAt mergeable
       author { login __typename }
-      commits(last: 1) { nodes { commit { oid statusCheckRollup { state
-        contexts(first: 100) { nodes { __typename
-          ... on CheckRun { status conclusion startedAt completedAt }
-          ... on StatusContext { state createdAt } } } } } } }
+      comments(last: 50) { nodes { createdAt url body author { login } } }
+      commits(last: 1) { nodes { commit { oid
+        checkSuites(first: 100) { nodes { status conclusion createdAt updatedAt
+          workflowRun { workflow { name } } } } } } }
       timelineItems(first: 100, since: $since, after: $after) {
         pageInfo { hasNextPage endCursor }
         nodes { __typename
@@ -362,20 +366,67 @@ def is_empty_review(node: dict) -> bool:
 
 
 def ci_snapshot(pr: dict) -> dict:
+    """The ciWorkflow run on the head commit: PENDING, SUCCESS or FAILURE, or None if it hasn't run.
+
+    Only that one workflow counts. The rollup of every check is noise: merge
+    blockers and translation checks fail on purpose until someone acts.
+    """
     nodes = pr["commits"]["nodes"]
     if not nodes:
         return {"sha": None, "state": None}
     commit = nodes[0]["commit"]
-    rollup = commit.get("statusCheckRollup") or {}
-    contexts = ((rollup.get("contexts") or {}).get("nodes")) or []
-    starts = [c.get("startedAt") or c.get("createdAt") for c in contexts]
-    ends = [c.get("completedAt") or c.get("createdAt") for c in contexts]
+    name = CONFIG["ciWorkflow"]
+    suites = [
+        su for su in ((commit.get("checkSuites") or {}).get("nodes") or [])
+        if ((su.get("workflowRun") or {}).get("workflow") or {}).get("name") == name
+    ]
+    if not suites:
+        return {"sha": commit["oid"], "state": None}
+    suite = max(suites, key=lambda su: su.get("createdAt") or "")  # a re-run is a newer suite
+    if suite.get("status") != "COMPLETED":
+        ci_state = "PENDING"
+    elif suite.get("conclusion") in ("SUCCESS", "NEUTRAL", "SKIPPED"):
+        ci_state = "SUCCESS"
+    else:
+        ci_state = "FAILURE"
     return {
         "sha": commit["oid"],
-        "state": rollup.get("state"),
-        "startedAt": min((s for s in starts if s), default=None),
-        "completedAt": max((e for e in ends if e), default=None),
+        "state": ci_state,
+        "startedAt": suite.get("createdAt"),
+        "completedAt": suite.get("updatedAt") if ci_state != "PENDING" else None,
     }
+
+
+VERDICT_RE = re.compile(r"\*\*Verdict:\*\*\s*([^\n*]+)", re.I)
+
+
+def ai_name(login: str) -> str:
+    """rover-codex-reviewer -> Codex, claude -> Claude."""
+    name = re.sub(r"^rover-|-reviewer$", "", login)
+    return name[:1].upper() + name[1:]
+
+
+def ai_verdicts(pr: dict) -> list[dict]:
+    """Each AI reviewer's latest verdict, read from its newest summary comment that has one.
+
+    A run that errored out has no verdict, so the one before it stands.
+    approve -> ok, blocking -> bad, anything else (suggestions, ...) -> warn.
+    """
+    latest: dict[str, dict] = {}
+    for c in (pr.get("comments") or {}).get("nodes") or []:
+        login = re.sub(r"\[bot\]$", "", (c.get("author") or {}).get("login") or "")
+        if login not in CONFIG["aiReviewers"]:
+            continue
+        m = VERDICT_RE.search(c.get("body") or "")
+        if not m:
+            continue
+        verdict = m.group(1).strip().lower()
+        if login not in latest or c["createdAt"] >= latest[login]["at"]:
+            tone = "ok" if verdict.startswith("approve") else "bad" if verdict.startswith("block") else "warn"
+            latest[login] = {"name": ai_name(login), "verdict": verdict, "tone": tone,
+                             "at": c["createdAt"], "url": c.get("url")}
+    order = CONFIG["aiReviewers"]
+    return [latest[k] for k in sorted(latest, key=order.index)]
 
 
 def add_status(pr_rec: dict, enabled: set[str], event: dict) -> bool:
@@ -491,14 +542,14 @@ def status_from_snapshot(state: State, pr_rec: dict, pr: dict, seen_at: datetime
     ci = ci_snapshot(pr)
     prev_sha, prev_ci = observed.get("sha"), observed.get("ci")
     if ci["state"] and (ci["sha"], ci["state"]) != (prev_sha, prev_ci):
-        mapping = {"PENDING": "ci_started", "EXPECTED": "ci_started",
-                   "SUCCESS": "ci_passed", "FAILURE": "ci_failed", "ERROR": "ci_failed"}
+        mapping = {"PENDING": "ci_started", "SUCCESS": "ci_passed", "FAILURE": "ci_failed"}
         etype = mapping.get(ci["state"])
         if etype:
             at = ci["startedAt"] if etype == "ci_started" else ci["completedAt"]
             short = (ci["sha"] or "")[:7]
-            label = {"ci_started": "CI started", "ci_passed": "CI passing",
-                     "ci_failed": "CI failed"}[etype]
+            label = {"ci_started": "started", "ci_passed": "passed",
+                     "ci_failed": "failed"}[etype]
+            label = f"{CONFIG['ciWorkflow']} {label}"
             added += add_status(pr_rec, enabled, {
                 "id": f"{etype}:{ci['sha']}:{at or iso(seen_at)}", "type": etype, "at": at or iso(seen_at),
                 "label": f"{label} on {short}",
@@ -700,6 +751,7 @@ def cmd_sync(args) -> int:
         if was_open and rec["state"] != "OPEN" and key not in todo["closed"]:
             todo["closed"].append(key)
         added = status_from_timeline(state, rec, items) + status_from_snapshot(state, rec, pr, at)
+        rec["ai"] = ai_verdicts(pr)
         rec["statusSyncedAt"] = iso(at)
         if added:
             todo["statusAdded"][key] = added
@@ -1006,7 +1058,7 @@ def public_data(state: State) -> dict:
         prs.append({k: rec.get(k) for k in (
             "key", "repo", "number", "url", "title", "author", "draft", "state", "createdAt",
             "updatedAt", "closedAt", "reasons", "pinned", "hidden", "nickname", "headline",
-            "headlineAt", "ci", "conflicts")} | {
+            "headlineAt", "ci", "conflicts", "ai")} | {
             "tickets": tickets_in(rec.get("title")),
             "statusEvents": [{k: e.get(k) for k in ("id", "type", "at", "lastAt", "label", "count", "url")}
                              for e in rec.get("statusEvents", [])],

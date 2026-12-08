@@ -53,8 +53,8 @@ function stateBadges(pr) {
   else if (pr.state === "CLOSED") out.push('<span class="pill closed">Closed</span>');
   else if (pr.draft) out.push('<span class="pill draft">Draft</span>');
   if (pr.state === "OPEN" && Owner.pinned(pr)) {
-    const ci = { SUCCESS: ["ok", "CI passing"], FAILURE: ["bad", "CI failed"], ERROR: ["bad", "CI error"],
-      PENDING: ["wait", "CI running"], EXPECTED: ["wait", "CI waiting"] }[pr.ci];
+    const ci = { SUCCESS: ["ok", "CI passed"], FAILURE: ["bad", "CI failed"],
+      PENDING: ["wait", "CI running"] }[pr.ci];
     if (ci) out.push(`<span class="ci ci-${ci[0]}" title="${ci[1]}">${ci[1]}</span>`);
     if (pr.conflicts) out.push('<span class="pill conflict">Conflicts</span>');
   }
@@ -66,19 +66,6 @@ function pinButton(pr) {
   const on = Owner.pinned(pr);
   return `<button class="icon-btn pin ${on ? "is-on" : ""}" data-pin="${esc(pr.key)}" data-value="${on ? 0 : 1}"
     title="${on ? "Unpin: stop tracking" : "Pin: track status and change log"}" aria-label="${on ? "Unpin" : "Pin"} #${pr.number}">${pinIcon(on)}</button>`;
-}
-
-// The big section marks: a solid pin for Pinned, a struck-out pin for Unpinned.
-function sectionIcon(pinned) {
-  const label = pinned ? "Pinned" : "Unpinned";
-  const pin = '<path d="M13.5 5h9l-1.5 9 6 6v3h-7.5v9L18 33.5 16.5 32v-9H9v-3l6-6z"';
-  const svg = pinned
-    ? `<svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="currentColor"/>${pin}
-        fill="var(--surface)" transform="translate(0 -1) scale(.95) translate(1 0)"/></svg>`
-    : `<svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="none" stroke="currentColor" stroke-width="2"/>${pin}
-        fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" transform="translate(0 -1) scale(.95) translate(1 0)"/>
-        <path d="M8 28 28 8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
-  return `<h2 class="section-icon ${pinned ? "is-pinned" : "is-unpinned"}" title="${label}"><span class="sr-only">${label}</span>${svg}</h2>`;
 }
 
 function pinIcon(on) {
@@ -106,26 +93,39 @@ function ticketLinks(pr) {
     : `<span class="ticket">${esc(t)}</span>`).join("");
 }
 
+// The headline is who the PR waits on; "Waiting on" is a quiet pill in front of it.
+function waitingOn(headline) {
+  const value = String(headline).replace(/^\s*waiting on:?\s*/i, "");
+  return `<span class="waiting">Waiting on</span> ${inline(value)}`;
+}
+
+// Each AI reviewer's latest verdict: green approve, yellow suggestions, red blocking.
+function aiDots(pr) {
+  if (!(pr.ai || []).length) return "";
+  return `<div class="ai-dots">${pr.ai.map((a) =>
+    `<a class="ai-dot ai-${esc(a.tone)}" href="${esc(a.url || pr.url)}" title="${esc(a.name)}: ${esc(a.verdict)}, ${esc(ago(a.at))}">${esc(a.name)} <span class="dot" aria-hidden="true"></span><span class="sr-only">${esc(a.verdict)}</span></a>`).join("")}</div>`;
+}
+
 function pinnedRow(pr, showAuthor) {
   const tracked = !!pr.pinned;
   const headline = pr.headline
-    ? `<p class="headline">${inline(pr.headline)}</p>`
+    ? `<p class="headline">${waitingOn(pr.headline)}</p>`
     : `<p class="headline muted">${tracked ? "No summary yet." : "Pinned. Tracking starts on the next run."}</p>`;
   const latest = (pr.statusEvents || []).slice(-1)[0];
-  return `<li class="row-card">
-    ${pinButton(pr)}
-    <div class="row-main">
-      <div class="row-top">
-        <span class="nick">${esc(nickname(pr))}</span>
-        <a class="num" href="${esc(pr.url)}">${esc(repoLabel(pr))}</a>
-        ${showAuthor ? `<span class="author">${esc(pr.author)}</span>` : ""}
-        ${stateBadges(pr)}
-      </div>
-      ${pr.nickname ? `<div class="title">${esc(bareTitle(pr.title))}</div>` : ""}
-      ${headline}
-      ${latest ? `<div class="latest">${esc(latest.label)} · ${esc(ago(latest.lastAt || latest.at))}</div>` : ""}
+  return `<li class="square">
+    <div class="square-top"><span class="nick">${esc(nickname(pr))}</span>${pinButton(pr)}</div>
+    <div class="square-meta">
+      <a class="num" href="${esc(pr.url)}">${esc(repoLabel(pr))}</a>
+      ${showAuthor ? `<span class="author">${esc(pr.author)}</span>` : ""}
+      ${stateBadges(pr)}
     </div>
-    ${tracked ? `<a class="go" href="${prPath(pr)}" data-link aria-label="Open the change log for #${pr.number}">→</a>` : ""}
+    ${pr.nickname ? `<div class="title">${esc(bareTitle(pr.title))}</div>` : ""}
+    ${headline}
+    ${aiDots(pr)}
+    <div class="square-foot">
+      <span class="latest">${latest ? `${esc(latest.label)} · ${esc(ago(latest.lastAt || latest.at))}` : ""}</span>
+      ${tracked ? `<a class="go" href="${prPath(pr)}" data-link aria-label="Open the change log for #${pr.number}">→</a>` : ""}
+    </div>
   </li>`;
 }
 
@@ -170,7 +170,7 @@ const isMerged = (pr) => pr.state === "MERGED";
 const byClosed = (a, b) => (b.closedAt || "").localeCompare(a.closedAt || "");
 
 function rowList(list, showAuthor, empty) {
-  return list.length ? `<ul class="rows">${list.map((pr) => pinnedRow(pr, showAuthor)).join("")}</ul>` : `<p class="empty">${empty}</p>`;
+  return list.length ? `<ul class="squares">${list.map((pr) => pinnedRow(pr, showAuthor)).join("")}</ul>` : `<p class="empty">${empty}</p>`;
 }
 
 function renderMerged() {
@@ -182,12 +182,10 @@ function renderMerged() {
     <h1>Merged</h1>
     <p class="note">The last ${esc(DATA.mergedDays || 30)} days, most recently merged first.</p>
     <section class="block">
-      ${sectionIcon(true)}
       <h3 class="sub-head">Tracked <span class="count">${tracked.length}</span></h3>
       ${rowList(tracked, true, "No tracked PRs merged lately.")}
     </section>
     <section class="block">
-      ${sectionIcon(false)}
       <h3 class="sub-head">Not tracked <span class="count">${rest.length}</span></h3>
       ${rest.length ? `<ul class="tiles">${rest.map(tile).join("")}</ul>` : '<p class="empty">Nothing else merged lately.</p>'}
     </section>`;
@@ -214,7 +212,6 @@ function renderHome() {
 
   return `
     <section class="block">
-      ${sectionIcon(true)}
       <h3 class="sub-head">My PRs <span class="count">${groups.mine.length}</span></h3>
       ${pinnedList(groups.mine, false, "None of your PRs are pinned.")}
       <h3 class="sub-head">Watching <span class="count">${groups.watching.length}</span></h3>
@@ -222,7 +219,6 @@ function renderHome() {
     </section>
     <section class="block">
       <div class="block-head-row">
-        ${sectionIcon(false)}
         <span class="head-actions">
           ${hiddenCount ? `<button class="btn-small" data-toggle-hidden>${SHOW_HIDDEN ? "Hide" : "Show"} ${hiddenCount} hidden</button>` : ""}
           <a class="merged-link" href="/merged" data-link>Merged <span class="count">${mergedCount}</span> →</a>
@@ -281,7 +277,7 @@ function renderPr(key) {
         <h1>${esc(nickname(pr))}</h1>
         <p class="meta links"><a href="${esc(pr.url)}">PR ${esc(repoLabel(pr))} on GitHub</a>${ticketLinks(pr)}<span class="author">${esc(pr.author)}</span>${stateBadges(pr)}</p>
         ${pr.nickname || bareTitle(pr.title) !== pr.title ? `<p class="meta"><span>${esc(pr.title)}</span></p>` : ""}
-        ${pr.headline ? `<p class="headline big">${inline(pr.headline)}</p>` : ""}
+        ${pr.headline ? `<p class="headline big">${waitingOn(pr.headline)}</p>` : ""}
       </div>
       ${pinButton(pr)}
     </div>

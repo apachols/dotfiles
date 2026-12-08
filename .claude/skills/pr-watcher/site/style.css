@@ -117,14 +117,10 @@ h1 { font-size: 1.5em; margin: 0 0 4px; letter-spacing: -.01em; }
 .block-head-row .block-head { margin-right: auto; }
 .sub-head { font-size: .95em; text-transform: uppercase; letter-spacing: .05em; color: var(--orange); margin: 0 0 10px; }
 .sub-head .count { color: var(--faint); }
-.section-icon { margin: 0 0 12px; line-height: 0; }
-.section-icon.is-pinned { color: var(--accent); }
-.section-icon.is-unpinned { color: var(--faint); }
-.block-head-row .section-icon { margin-right: auto; margin-bottom: 0; }
-.head-actions { display: flex; align-items: center; gap: 14px; }
+.head-actions { display: flex; align-items: center; gap: 14px; margin-left: auto; }
 .merged-link { font-weight: 600; font-size: .9em; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.rows + .sub-head, .empty + .sub-head { margin-top: 20px; }
+.squares + .sub-head, .empty + .sub-head { margin-top: 20px; }
 .group { padding: 18px 0 20px; border-top: 1px solid var(--line); }
 .two-up { border-top: 1px solid var(--line); }
 .two-up > .group { border-top: 0; }
@@ -133,18 +129,35 @@ h1 { font-size: 1.5em; margin: 0 0 4px; letter-spacing: -.01em; }
 .setting { margin: 22px 0; padding-top: 18px; border-top: 1px solid var(--line); }
 .names { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 
-/* pinned: one row per PR */
-.rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.row-card {
-  display: flex; align-items: flex-start; gap: 10px; background: var(--surface);
-  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 10px 12px;
+/* pinned: square cards */
+.squares { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.square {
+  aspect-ratio: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 12px 14px;
 }
-.row-main { flex: 1; min-width: 0; }
-.row-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.square-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+.square-top .icon-btn { margin: -4px -6px 0 0; flex: none; }
+.square .nick { min-width: 0; overflow-wrap: anywhere; }
+.square-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.square .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.square .headline { margin-top: auto; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.ai-dots { margin-top: auto; display: flex; gap: 14px; font-size: .85em; }
+.ai-dot { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.ai-dot:hover { text-decoration: none; color: var(--text); }
+.ai-dot .dot { width: 10px; height: 10px; border-radius: 50%; }
+.ai-ok .dot { background: #1f9d55; }
+.ai-warn .dot { background: #e0a800; }
+.ai-bad .dot { background: #d64545; }
+.ai-dots + .square-foot { margin-top: 0; }
+.square-foot { margin-top: auto; display: flex; align-items: flex-end; gap: 8px; }
+.square-foot .latest { flex: 1; min-width: 0; margin: 0; }
 .headline { margin: 4px 0 0; }
-.headline::before { content: "“"; color: var(--faint); }
-.headline::after { content: "”"; color: var(--faint); }
-.headline.muted::before, .headline.muted::after { content: none; }
+.waiting {
+  display: inline-block; vertical-align: 1px; margin-right: 4px; padding: 0 7px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--muted);
+  font-size: .72em; font-weight: 600; letter-spacing: .02em; white-space: nowrap;
+}
 .headline.big { font-size: 1.05em; margin-top: 10px; }
 .latest { color: var(--faint); font-size: .8em; margin-top: 2px; }
 .go {
@@ -217,3 +230,4 @@ h1 { font-size: 1.5em; margin: 0 0 4px; letter-spacing: -.01em; }
   .request-form { flex-direction: column; }
   .freshness { display: none; }
 }
+.square .headline ~ * { margin-top: 0; }  /* headline sinks to just above the AI dots */

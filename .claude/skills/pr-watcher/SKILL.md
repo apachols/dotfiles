@@ -45,8 +45,7 @@ ago. `/pr-watcher scan` does the same with `sync --scan`, which forces discovery
    yet starts at its creation or 10 days back (`changelogDays`), whichever is later, so a
    newly pinned PR gets its history.
 3. Write one entry per burst that a reader would care about (see Writing entries) to a JSON
-   list in the scratchpad. Then write a headline: one sentence on where the PR stands
-   now ("Approved by Lilly; waiting on the translations job before merge").
+   list in the scratchpad. Then write a headline (see Headlines).
 4. `watcher.py apply <key> <entries.json> --to <range.to> --headline "..."`. A burst with
    nothing worth saying still gets applied, with `-` for the entries file, so the cursor
    moves.
@@ -81,13 +80,30 @@ or can't be done, leave it in the box and say why in the report.
 
 The nickname is the big text on every card and the heading of the PR page.
 
-- **Short**: 1 to 3 words, at most about 22 characters.
+- **Short, one line**: 1 to 4 words that fit on one line of a card, about 22 characters at
+  most. A follow-up can lean on an earlier one: "BH tax refusal part 2".
 - **Memorable and unique**: name the thing, not the kind of work. "Withholding tab",
   "Statsig read-only", "M4 hookup", not "Payment history update" or "Fix bug".
   `nicknamesInUse` in the sync output lists the ones taken; don't repeat one or come
   close.
 - **No ticket numbers**, repo names or tags like `[NO TICKET]`. Tickets in the title
   already show as links at the top of the PR page.
+
+## Headlines
+
+A pinned PR's headline is only your best guess at whose turn it is next, written as
+just the value: the site puts a gray "Waiting on" pill in front of it, so don't
+write "Waiting on" yourself. Read it off the PR's state, not off the change log:
+
+- `initial review`: no person other than the author has reviewed yet.
+- `review from Payments`: a specific team or person is asked and hasn't answered.
+- `open question to lilly + elie`: someone asked a question that's unanswered.
+- `Elie to address feedback`, `merge`: the author's move.
+
+Keep the bots and CI out of it: the cards show each AI reviewer's latest verdict as a
+colored dot (green approve, yellow suggestions, red blocking, from that bot's newest
+`**Verdict:**` comment, in `aiReviewers` order) and CI has its own badge. Run `set <key>
+--headline` when the answer changes even if there's no new change-log entry.
 
 ## Writing entries
 
@@ -132,8 +148,12 @@ same list, along with the team members and team tags. The defaults that are on: 
 person commented (anyone but adamp and the bots); AI reviews (`claude`,
 `rover-codex-reviewer` only); translations came back (`rover-prod-polyglot`); merged;
 closed. The ones that are off: conflicts resolved, commits pushed, ready for review.
-CI state and conflicts have no history in GitHub, so the watcher compares each sync with
-the one before. That makes their times the sync time, not the time they happened.
+CI means one workflow only: `ciWorkflow` in the settings file (`web-ci`). Every other
+check is ignored, because merge blockers and polyglot fail on purpose until someone acts.
+When that workflow's run on the head commit starts, that's "CI started"; when it
+finishes, "CI passed" or "CI failed" (a re-run counts as a new run). Its times are the
+run's own. Conflicts have no history in GitHub, so the watcher compares each sync with
+the one before, and their times are the sync time.
 
 ## Which PRs show up
 
