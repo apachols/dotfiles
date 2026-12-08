@@ -41,6 +41,42 @@ function ago(iso) {
   return h < 48 ? `${h}h ago` : `${Math.round(h / 24)}d ago`;
 }
 
+// ------------------------------------------------------------------ job health
+
+function inWorkingHours(sched, at) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: tz(), weekday: "short", hour: "numeric", hourCycle: "h23",
+  }).formatToParts(at).map((p) => [p.type, p.value]));
+  const [start, end] = String(sched.hours || "9-18").split("-").map(Number);
+  const hour = Number(parts.hour);
+  return !["Sat", "Sun"].includes(parts.weekday) && hour >= start && hour < end;
+}
+
+function hourLabel(h) {
+  return h === 0 ? "12am" : h < 12 ? `${h}am` : h === 12 ? "12pm" : `${h - 12}pm`;
+}
+
+// "Auto-update ✓ 3:32 PM · Claude ✓ 3:30 PM". A miss shows as ⚠: a failed run,
+// or no run for 3 intervals while the job should be running.
+function showHealth(sched) {
+  const el = document.getElementById("health");
+  if (!sched || !sched.lastRun) return;
+  const now = new Date();
+  const time = (iso) => new Intl.DateTimeFormat("en-US", { timeZone: tz(), hour: "numeric", minute: "2-digit" })
+    .format(new Date(iso));
+  const stale = inWorkingHours(sched, now) && now - new Date(sched.lastRun) > 3 * (sched.everyMinutes || 5) * 60000;
+  const bad = sched.result !== "ok" || stale;
+  const runText = stale ? `no run since ${when(sched.lastRun)}`
+    : sched.result !== "ok" ? `${sched.result} at ${time(sched.lastRun)}` : time(sched.lastRun);
+  const [start, end] = String(sched.hours || "9-18").split("-").map(Number);
+  const paused = !inWorkingHours(sched, now) ? ` · paused until ${sched.days || "Mon-Fri"} ${hourLabel(start)}–${hourLabel(end)}` : "";
+  const c = sched.claude;
+  const claude = c ? ` · Claude ${c.result === "ok" ? "✓" : c.result === "running" ? "…" : "⚠"} ${time(c.at)}${c.result !== "ok" && c.result !== "running" ? ` (${esc(c.result)})` : ""}` : "";
+  el.innerHTML = `<span class="${bad ? "health-bad" : "health-ok"}">Auto-update ${bad ? "⚠" : "✓"} ${esc(runText)}</span>${claude}${paused}`;
+  el.title = `Runs every ${sched.everyMinutes || 5} minutes, ${sched.days || "Mon-Fri"} ${hourLabel(start)}–${hourLabel(end)} ET`;
+  el.hidden = false;
+}
+
 function prPath(pr) {
   return `/${pr.key}`;
 }
@@ -403,6 +439,7 @@ fetch("/data.json", { cache: "no-store" })
   .then((d) => {
     DATA = d;
     document.getElementById("freshness").textContent = `Updated ${when(d.generatedAt)}`;
+    showHealth(d.schedule);
     render();
     Owner.load();
   })

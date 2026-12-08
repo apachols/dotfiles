@@ -231,3 +231,5 @@ h1 { font-size: 1.5em; margin: 0 0 4px; letter-spacing: -.01em; }
   .freshness { display: none; }
 }
 .square .headline ~ * { margin-top: 0; }  /* headline sinks to just above the AI dots */
+.health-ok { color: var(--muted); }
+.health-bad { color: #d64545; font-weight: 600; }

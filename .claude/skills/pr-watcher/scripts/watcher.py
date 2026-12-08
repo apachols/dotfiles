@@ -297,8 +297,46 @@ query($owner: String!, $name: String!, $n: Int!, $since: DateTime, $after: Strin
 """
 
 
+THREADS_QUERY = """
+query($owner: String!, $name: String!, $n: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $n) {
+      reviewThreads(last: 100) { nodes { comments(last: 50) { nodes {
+        id createdAt url body path author { login __typename } } } } }
+    }
+  }
+}
+"""
+
+
+def thread_replies(state: State, key: str, since: datetime | None, items: list[dict]) -> list[dict]:
+    """Inline comments the timeline misses, shaped like the reviews that carry them.
+
+    A reply in an old review thread belongs to the review that started the thread,
+    so a timeline read with `since` never sees it. Comments already inside a
+    timeline review are skipped.
+    """
+    seen = {c["id"] for n in items if n["__typename"] == "PullRequestReview"
+            for c in ((n.get("comments") or {}).get("nodes") or [])}
+    owner, name, number = full_repo(state, key)
+    data = gh_graphql(THREADS_QUERY, owner=owner, name=name, n=number)
+    threads = ((data["repository"]["pullRequest"] or {}).get("reviewThreads") or {}).get("nodes") or []
+    out = []
+    for thread in threads:
+        for c in ((thread or {}).get("comments") or {}).get("nodes") or []:
+            if not c or c["id"] in seen or (since and c["createdAt"] < iso(since)):
+                continue
+            out.append({
+                "__typename": "PullRequestReview", "id": c["id"], "createdAt": c["createdAt"],
+                "submittedAt": c["createdAt"], "url": c.get("url"), "state": "COMMENTED", "body": "",
+                "author": c.get("author") or {},
+                "comments": {"nodes": [{k: c.get(k) for k in ("id", "createdAt", "url", "body", "path")}]},
+            })
+    return out
+
+
 def fetch_pr(state: State, key: str, since: datetime | None) -> tuple[dict, list[dict]]:
-    """The PR's current fields and its timeline items updated since `since`."""
+    """The PR's current fields and its timeline items updated since `since`, plus thread replies."""
     owner, name, number = full_repo(state, key)
     items: list[dict] = []
     after = None
@@ -316,6 +354,8 @@ def fetch_pr(state: State, key: str, since: datetime | None) -> tuple[dict, list
         if not page["pageInfo"]["hasNextPage"]:
             break
         after = page["pageInfo"]["endCursor"]
+    items.extend(thread_replies(state, key, since, items))
+    items.sort(key=lambda n: node_time(n) or "")
     return pr, items
 
 
@@ -644,7 +684,54 @@ def search_reasons(state: State) -> dict[str, dict]:
             key = f"{repo}/{item['number']}"
             rec = found.setdefault(key, {"item": item, "reasons": set()})
             rec["reasons"].add(reason)
+    for key, item in past_team_requests(state, base, found).items():
+        found[key] = {"item": item, "reasons": {"team"}}
     return found
+
+
+REQUESTS_QUERY = """
+query($owner: String!, $name: String!, $n: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $n) {
+      timelineItems(first: 50, itemTypes: [REVIEW_REQUESTED_EVENT]) { nodes {
+        ... on ReviewRequestedEvent { requestedReviewer {
+          ... on User { login } ... on Team { slug } } } } }
+    }
+  }
+}
+"""
+
+
+def past_team_requests(state: State, base: str, found: dict) -> dict[str, dict]:
+    """Team members' open PRs that once asked you or your team for review.
+
+    GitHub drops a team's review request once a team member reviews, so the
+    team-review-requested search loses the PR. Each unknown PR is checked once
+    per update (`teamChecked` remembers its updatedAt).
+    """
+    cfg = state.config
+    members = cfg.get("teamMembers") or []
+    if not members:
+        return {}
+    me = cfg["me"].lower()
+    slugs = {t.split("/")[-1].lower() for t in cfg["teams"]}
+    checked = state.data.setdefault("teamChecked", {})
+    out = {}
+    for item in gh_search(f"{base} " + " ".join(f"author:{m}" for m in members)):
+        repo = item["repository_url"].rsplit("/", 1)[1]
+        key = f"{repo}/{item['number']}"
+        if key in found or key in state.prs or checked.get(key) == item["updated_at"]:
+            continue
+        checked[key] = item["updated_at"]
+        owner, name, number = full_repo(state, key)
+        data = gh_graphql(REQUESTS_QUERY, owner=owner, name=name, n=number)
+        events = (((data["repository"]["pullRequest"] or {}).get("timelineItems") or {}).get("nodes")) or []
+        for e in events:
+            who = (e or {}).get("requestedReviewer") or {}
+            if (who.get("login") or "").lower() == me or (who.get("slug") or "").lower() in slugs:
+                out[key] = item
+                break
+    return out
 
 
 def new_record(key: str, item: dict, reasons: set[str], me: str, at: str) -> dict:
@@ -1049,6 +1136,14 @@ def cmd_status(args) -> int:
 # --------------------------------------------------------------------------- site
 
 
+def read_schedule() -> dict | None:
+    """The scheduled job's health (scripts/scheduled.py writes it), for the site footer."""
+    try:
+        return json.loads((DATA_DIR / "schedule.json").read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
 def public_data(state: State) -> dict:
     at = now()
     keys = {k for k, rec in state.prs.items() if published(state, rec, at)}
@@ -1072,6 +1167,7 @@ def public_data(state: State) -> dict:
         "triageBots": cfg["triageBots"], "dependencyBots": cfg["dependencyBots"],
         "generatedAt": iso(at), "lastScan": state.data.get("lastScan"),
         "statusEvents": state.data["statusEvents"],
+        "schedule": read_schedule(),
         "prs": prs,
         "entries": [e for e in state.data["entries"] if e["pr"] in keys],
     }
