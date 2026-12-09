@@ -291,7 +291,10 @@ function requestBox() {
     </form>
     ${Owner.error() ? `<p class="notice">${esc(Owner.error())}</p>` : ""}
     ${items.length ? `<ul class="request-list">${items.map((i) => `<li>
-      <span class="request-text">${esc(i.text)}</span><span class="when">${esc(when(i.at))}</span>
+      <div class="request-body"><span class="request-text">${esc(i.text)}</span>
+        ${i.held ? `<span class="request-held">${esc(i.held.note || "Held for an interactive run")}
+          · ${esc(when(i.held.at))}</span>` : ""}</div>
+      <span class="when">${esc(when(i.at))}</span>
       <button class="btn-small" data-remove-request="${esc(i.id)}">Delete</button></li>`).join("")}</ul>`
       : '<p class="empty">No requests waiting.</p>'}
   </section>`;
@@ -446,3 +449,25 @@ fetch("/data.json", { cache: "no-store" })
   .catch(() => {
     document.getElementById("view").innerHTML = '<p class="empty">Couldn\'t load the PR list.</p>';
   });
+
+// ------------------------------------------------------------------ idle refresh
+
+// Reload after 5 minutes with no mouse, key, scroll or touch activity, so a page
+// left open stays current. Skipped while the request box holds unsent text.
+const IDLE_RELOAD_MS = 5 * 60 * 1000;
+let idleTimer = null;
+
+function idleReload() {
+  const input = document.querySelector(".request-input");
+  if (input && input.value.trim()) return resetIdle();
+  location.reload();
+}
+
+function resetIdle() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(idleReload, IDLE_RELOAD_MS);
+}
+
+["mousemove", "mousedown", "keydown", "scroll", "touchstart", "wheel"].forEach((type) =>
+  window.addEventListener(type, resetIdle, { passive: true }));
+resetIdle();

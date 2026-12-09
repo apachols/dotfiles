@@ -11,6 +11,7 @@ everything that has a right answer:
     watcher.py add PR [--pin]            track a PR by number, key (web/123) or URL
     watcher.py requests                  the request box, oldest first
     watcher.py request-done ID [--note N]
+    watcher.py request-hold ID --note N  mark a request as waiting for an interactive run
     watcher.py status-events [--enable ID] [--disable ID]
     watcher.py status                    one line per PR
     watcher.py build
@@ -845,7 +846,13 @@ def cmd_sync(args) -> int:
         cursor = rec.get("changelogTo")
         fresh = [n for n in items if node_time(n) and (not cursor or node_time(n) > cursor)
                  and kind_of_actor(state, n) != "bot"]
-        if fresh or not cursor:
+        # Each sync only fetches the last few minutes, so remember the newest activity:
+        # the PR keeps asking for a change log until one covers it, however long the
+        # next Claude run takes to come round.
+        if fresh:
+            rec["activityAt"] = max([rec.get("activityAt") or ""] + [node_time(n) for n in fresh])
+        pending = bool(cursor and rec.get("activityAt") and rec["activityAt"] > cursor)
+        if pending or not cursor:
             todo["needsChangelog"].append({"key": key, "since": cursor or iso(first_since(state, rec, at)),
                                            "newItems": len(fresh)})
 
@@ -1101,6 +1108,29 @@ def cmd_request_done(args) -> int:
     return 0
 
 
+def cmd_request_hold(args) -> int:
+    """Mark a request as held, so the scheduler stops starting Claude for it.
+
+    The note shows under the request in the box. Interactive runs still see and
+    handle held requests; only scheduled.py skips them.
+    """
+    state = State()
+    found: list[dict] = []
+
+    def patch(v):
+        for item in v.setdefault("items", []):
+            if item.get("id") == args.id:
+                item["held"] = {"at": iso(now()), "note": args.note}
+                found.append(item)
+
+    if not kv_update(state.config["site"], "requests", patch, {"items": []}):
+        die("could not update the request list on the site")
+    if not found:
+        die(f"no request with id {args.id!r}")
+    print(f"held: {found[0].get('text')!r}")
+    return 0
+
+
 def cmd_status_events(args) -> int:
     state = State()
     events = state.data["statusEvents"]
@@ -1270,6 +1300,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("id")
     p.add_argument("--note")
     p.set_defaults(func=cmd_request_done)
+
+    p = sub.add_parser("request-hold", help="mark a request as waiting for an interactive run")
+    p.add_argument("id")
+    p.add_argument("--note", required=True)
+    p.set_defaults(func=cmd_request_hold)
 
     p = sub.add_parser("status-events", help="list or toggle the status-update types")
     p.add_argument("--enable")

@@ -67,7 +67,10 @@ requests) and Claude hasn't run in 30 minutes, it runs `claude -p "/pr-watcher"`
 headless instead, with only watcher.py, `gh pr view/diff`, Read, file writes under
 `<dataDir>/tmp/` and edits to the settings file allowed. That run has
 `PR_WATCHER_SCHEDULED=1` set: write entry files to `<dataDir>/tmp/`, never ask a
-question, and leave site or skill change requests in the box for an interactive run.
+question, and leave site or skill change requests in the box for an interactive run,
+marking each with `watcher.py request-hold <id> --note "Held for an interactive run"`.
+The note shows under the request in the box, and `scheduled.py` doesn't count held
+requests as writing, so they stop starting Claude. Skip requests that are already held.
 
 - `scripts/install-schedule.sh` installs or reinstalls the job; `uninstall` removes it;
   `status` shows whether it's loaded and the last log lines.
@@ -84,7 +87,8 @@ question, and leave site or skill change requests in the box for an interactive 
 The request box at the bottom of the home page is for the owner only. `watcher.py
 requests` lists what's in it. After handling an item, run `watcher.py request-done <id>
 --note "what you did"`, which removes it from the box and logs it. If a request is unclear
-or can't be done, leave it in the box and say why in the report.
+or can't be done, leave it in the box and say why in the report. An interactive run
+handles held requests like any other (a `held` field only tells the scheduler to wait).
 
 - **Data requests**: pin, hide, nickname, watch a PR the searches miss, turn a status
   event on or off. Use `set`, `add <pr> [--pin]` or `status-events --enable/--disable

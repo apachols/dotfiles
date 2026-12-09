@@ -3,7 +3,7 @@
 // The owner's choices live in their own Yard kv store (per signed-in user), so only the
 // owner's clicks ever reach the watcher script, which reads them with the owner's login:
 //   choices  = { pins: { <key>: bool }, hidden: { <key>: bool } }
-//   requests = { items: [ { id, text, at } ] }
+//   requests = { items: [ { id, text, at, held?: { at, note } } ] }  (held is set by the watcher)
 // Every write is compare-and-set with If-Match, so two tabs both keep their change.
 
 const KV = (() => {

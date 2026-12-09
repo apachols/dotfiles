@@ -5,7 +5,8 @@ Outside working hours it exits at once. Inside them it runs `watcher.py sync`,
 which needs no Claude: pins and hides from the site, discovery, status events,
 CI, AI verdicts. Then:
 
-- if the to-do list has writing in it (nicknames, change logs, requests) and
+- if the to-do list has writing in it (nicknames, change logs, requests not
+  already held for an interactive run) and
   Claude hasn't run in the last 30 minutes, it runs `claude -p "/pr-watcher"`
   headless, which writes the words and publishes;
 - otherwise it publishes, so the site's status stays current.
@@ -104,8 +105,10 @@ def run_claude(now: datetime) -> None:
     note = (
         "This is an unattended scheduled run of /pr-watcher; nobody is watching, so never ask "
         "a question. Do a normal run. Write entry JSON files to " + str(TMP_DIR) + ", not the "
-        "scratchpad. Handle data and settings requests. Leave site or skill change requests in "
-        "the box with a note that they need an interactive run. If something fails, say so in "
+        "scratchpad. Handle data and settings requests. Skip requests that already have a `held` "
+        "field. For each new site or skill change request, leave it in the box and run "
+        "`watcher.py request-hold <id> --note \"Held for an interactive run\"` (add a few words "
+        "on why if it isn't obvious). If something fails, say so in "
         "the final report and stop. End with the usual few-line report."
     )
     LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -159,8 +162,15 @@ def main() -> int:
             watcher("publish")
             return 1
 
-        writing = {k: len(todo.get(k) or []) for k in ("needsNickname", "needsChangelog", "requests")}
+        writing = {k: len(todo.get(k) or []) for k in ("needsNickname", "needsChangelog")}
+        # A request a headless run already held waits for an interactive run, so it
+        # doesn't count: otherwise it would start Claude every 30 minutes for nothing.
+        requests = todo.get("requests") or []
+        writing["requests"] = sum(1 for r in requests if not r.get("held"))
+        held = len(requests) - writing["requests"]
         summary = ", ".join(f"{k} {v}" for k, v in writing.items() if v) or "nothing to write"
+        if held:
+            summary += f" (held {held})"
         log(f"sync ok: {summary}; new {len(todo.get('newPrs') or [])}, "
             f"status {sum((todo.get('statusAdded') or {}).values())}, kv {todo.get('kv')}, "
             f"scanned {todo.get('scanned')}")
