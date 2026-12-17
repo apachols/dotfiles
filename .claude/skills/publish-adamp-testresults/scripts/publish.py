@@ -28,9 +28,20 @@ DEFAULT_SITE = "adamp-testresults"
 CONFIG_PATH = Path(
     os.environ.get("EXECUTE_TEST_CASE_CONFIG", "~/.claude/execute-test-case.json")
 ).expanduser()
-BUILD_SCRIPT = Path(
-    "~/.claude/skills/execute-test-case/scripts/testresults.py"
-).expanduser()
+_BUILD_SCRIPT_REL = Path("execute-test-case/scripts/testresults.py")
+# The skills dir is ~/.claude/skills on laptops and /var/run/coder/claude/skills on
+# Roverspaces, so look next to this skill first.
+BUILD_SCRIPT = next(
+    (
+        path
+        for path in (
+            Path(__file__).resolve().parents[2] / _BUILD_SCRIPT_REL,
+            Path("~/.claude/skills").expanduser() / _BUILD_SCRIPT_REL,
+        )
+        if path.is_file()
+    ),
+    Path("~/.claude/skills").expanduser() / _BUILD_SCRIPT_REL,
+)
 
 
 def die(message: str) -> None:
