@@ -1,0 +1,26 @@
+# .minirc - Mac mini (atpmini)
+export BASH_SILENCE_DEPRECATION_WARNING=1
+eval "$(/opt/homebrew/bin/brew shellenv)"
+export PATH="$HOME/.local/bin:$PATH"
+eval "$(mise activate bash)"   # after brew, so mise's tools win on PATH
+
+alias dotfiles='cd "$DOTFILES_PATH"'
+[ -r /opt/homebrew/etc/profile.d/bash_completion.sh ] && . /opt/homebrew/etc/profile.d/bash_completion.sh
+
+alias dc='docker-compose'
+
+#
+# FUNCTION TOWN
+#
+
+function ogg()
+{
+  ffmpeg -i "$1" -c:a libvorbis -qscale:a 3 output.ogg
+}
+
+function mp3()
+{
+  ffmpeg -i $1 -b:a 256000 newfilename.mp3
+}
+
+

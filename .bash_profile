@@ -21,6 +21,7 @@
   [ -z "${ROVERSPACE:-}" ] && [ -n "${CODESPACES:-}" ] && source "$DOTFILES_PATH/.codespacesrc"
   [ "$USER" = 'adam.pacholski' ] && source "$DOTFILES_PATH/.roverrc"
   [ "$USER" = 'adamp' ] && source "$DOTFILES_PATH/.homerc"
+  [ "$USER" = 'atpmini' ] && source "$DOTFILES_PATH/.minirc"
 
   # Load the rest of the files, which are not env specific
   for file in $DOTFILES_PATH/.{path,bash_prompt,bashrc,exports,aliases,secrets}; do
