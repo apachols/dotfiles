@@ -30,7 +30,7 @@ Then, for every environment: `.bash_prompt`, `.bashrc`, `.secrets`.
 | Static env var, permission, hook registration | `CLAUDE_SETTINGS_ADDITIONS` in the rc file |
 | Anything secret | `.secrets` (gitignored, sourced last) |
 
-`PATH` lives per-environment because `.bash_profile` sources the rc file first and `.bashrc` after — a shared `PATH` line in `.bashrc` would land ahead of pyenv shims, Homebrew, or a codespace venv.
+`PATH` lives per-environment because `.bash_profile` sources the rc file first and `.bashrc` after — a shared `PATH` line in `.bashrc` would land ahead of mise tools, Homebrew, or a codespace venv.
 ## What's in here
 - `.claude/CLAUDE.md` — global instructions, symlinked to `~/.claude/CLAUDE.md`.
   

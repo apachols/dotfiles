@@ -2,24 +2,15 @@
 # D'OH
 #
 
-export PATH="/Users/adamp/.pyenv/shims:${PATH}"
-
-export NVM_DIR="$HOME/.nvm"
-. "$NVM_DIR/nvm.sh"
-
-export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
-[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
-
 alias dc='docker-compose'
 alias rabble='cd ~/git/rabble'
 
-# Added by serverless binary installer
-export PATH="$HOME/.serverless/bin:$PATH"
 alias slack='export SLACK_DEVELOPER_MENU=true && open -a /Applications/Slack.app'
 
 # Need this for homebrew now apparently
 export PATH=/opt/homebrew/bin:$PATH
+export PATH="$HOME/.local/bin:$PATH"
+eval "$(mise activate bash)"   # after brew, so mise's tools win on PATH
 
 #
 # FUNCTION TOWN

@@ -92,7 +92,7 @@ One rc file per environment, all sourced from `.bash_profile`:
 `PATH` prefixes are per-environment even when the directory exists everywhere,
 because `.bash_profile` sources the env rc file **first** and `.bashrc`
 **after**. Anything `.bashrc` prepends therefore lands ahead of what the rc file
-set up: ahead of pyenv shims and `/opt/homebrew/bin` on the home laptop, and
+set up: ahead of mise tools and `/opt/homebrew/bin` on the home laptop, and
 ahead of `venv/bin` in a codespace (`.codespacesrc` runs `activate`). A shared
 `PATH` line in `.bashrc` can silently shadow the right `python` or `pip` in an
 environment I wasn't thinking about. Duplicate the line per rc file instead.
