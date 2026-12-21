@@ -1,4 +1,6 @@
 # .minirc - Mac mini (atpmini)
+
+export BRANCH_COLOR='34m'
 export BASH_SILENCE_DEPRECATION_WARNING=1
 eval "$(/opt/homebrew/bin/brew shellenv)"
 export PATH="$HOME/.local/bin:$PATH"
