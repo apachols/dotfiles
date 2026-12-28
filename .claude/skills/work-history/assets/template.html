@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Work history</title>
+<meta name="claude:search" content="A work history for one person over a set period: what they worked on, by project and by date. A month grid shows which projects were active when, followed by project summaries and a searchable timeline of pull requests, reviews, tickets, docs and messages. Also known as an activity report, brag document or review prep.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1513);--ink:light-dark(#10201c,#e8f0ec);--soft:light-dark(#53645f,#9db0a9);--line:light-dark(#d5ddd9,#263833);--link:light-dark(#00594c,#a9dcc4);--hot:light-dark(#c43d27,#ff8a76);--band:light-dark(#00463c,#00302a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(26px,3.4vw,36px)}h3{font-size:21px;line-height:1.2}
+a{color:var(--link)}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.band>*{max-width:1240px;margin-inline:auto}
+.top{background:var(--band);color:#fff}.top p{color:#e6f5c8;margin:10px auto 28px}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+#grid{display:grid;grid-template-columns:minmax(150px,280px) repeat(var(--m),minmax(0,1fr));gap:4px;align-items:center}
+#grid span{font-size:13px;text-align:center;color:#e6f5c8}
+#grid button{border:0;border-radius:3px;height:34px;background:#ffffff12;cursor:pointer;padding:0}
+#grid button.name{background:none;text-align:start;font-weight:600;font-size:15px;line-height:1.2;height:auto;min-height:34px;color:#fff}
+#grid button.name:hover{text-decoration:underline}
+#grid button[data-k="1"]{background:#7fae97}#grid button[data-k="2"]{background:#b5d7b4}#grid button[data-k="3"]{background:#e6f5c8}
+#grid button:disabled{cursor:default}
+#areas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:36px 56px;margin-top:28px}
+#areas p{margin:4px 0 8px;color:var(--soft);font-size:15px}
+#areas ul,#cover{margin:0;padding-inline-start:20px}#areas li{margin-block:6px}
+#areas button{background:none;border:0;padding:10px 0;color:var(--hot);font-weight:600;cursor:pointer;font-size:15px}
+.line{border-top:1px solid var(--line)}
+#tools{display:flex;flex-wrap:wrap;gap:8px;margin-block:20px 8px}
+#tools>*{min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:0 12px}
+#q{flex:1 1 200px}#area{flex:1 1 200px}
+#tools button{cursor:pointer}#tools button[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
+#shown{color:var(--soft);font-size:15px;margin-block:8px}
+.month{padding-top:28px}.month>p{color:var(--soft);font-size:15px;margin:6px 0 10px}
+.day{display:grid;grid-template-columns:108px minmax(0,1fr);gap:16px;border-top:1px solid var(--line);padding-block:12px}
+.day time{font-weight:600;font-size:15px}.day ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.day li{overflow-wrap:anywhere}.day small{display:block;color:var(--soft);font-size:13.5px}
+@media(max-width:640px){#grid{grid-template-columns:repeat(var(--m),minmax(0,1fr));gap:3px}#grid .name{grid-column:1/-1;margin-top:6px}#grid .corner{display:none}#grid button:not(.name){height:28px}.day{grid-template-columns:1fr;gap:6px}}
+</style></head><body>
+<header class="band top"><h1 id="title"></h1><p id="sub"></p><div id="grid"></div></header>
+<main>
+<section class="band"><h2>By project</h2><div id="areas"></div></section>
+<section class="band line" id="timeline"><h2>Everything, newest first</h2>
+<div id="tools"><input id="q" type="search" placeholder="Search" aria-label="Search the timeline"><select id="area" aria-label="Project"></select></div>
+<p id="shown" role="status"></p><div id="list"></div></section>
+<section class="band line"><h2>What this covers</h2><ul id="cover" style="margin-top:16px"></ul></section>
+</main>
+<script>
+{
+const D=/*DATA*/null;
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const rich=s=>esc(s).replace(/\[([^\]]+)\]\((https:[^)\s]+)\)/g,'<a href="$2">$1</a>');
+const at=d=>new Date(d+'T12:00');
+const fmt=(d,o)=>at(d).toLocaleDateString('en-US',o);
+const M={month:'long',year:'numeric'},S={month:'short',day:'numeric'};
+const NAMES={pr:'Pull request',review:'Review',jira:'Jira',confluence:'Confluence',slack:'Slack',artifact:'Artifact',github:'GitHub'};
+const area=Object.fromEntries(D.areas.map(a=>[a.id,a.name]));
+const months=[];
+for(let d=at(D.window.start.slice(0,8)+'01');d<=at(D.window.end);d.setMonth(d.getMonth()+1))months.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'));
+const hits={};for(const e of D.entries){const k=e.a+e.d.slice(0,7);hits[k]=(hits[k]||0)+1}
+const on={src:new Set()};
+
+$('title').textContent=`What ${D.person.name} worked on`;
+$('sub').textContent=`${fmt(D.window.start,{...S,year:'numeric'})} to ${fmt(D.window.end,{...S,year:'numeric'})}. Brighter squares have more activity. Pick a project or a month to jump to it in the timeline.`;
+$('grid').style.setProperty('--m',months.length);
+$('grid').innerHTML='<span class="corner"></span>'+months.map(m=>`<span>${fmt(m+'-01',{month:months.length>12?'narrow':'short'})}</span>`).join('')+
+ D.areas.map(a=>`<button class="name" data-a="${esc(a.id)}">${esc(a.name)}</button>`+months.map(m=>{const n=hits[a.id+m]||0,l=`${a.name}, ${fmt(m+'-01',M)}: ${n} item${n===1?'':'s'}`;
+ return `<button data-a="${esc(a.id)}" data-m="${m}" data-k="${n>7?3:n>2?2:n?1:0}" ${n?'':'disabled'} aria-label="${esc(l)}" title="${esc(l)}"></button>`}).join('')).join('');
+
+const span=a=>{const s=fmt(a.start,M),e=fmt(a.end,M);return s===e?s:(a.start.slice(0,4)===a.end.slice(0,4)?fmt(a.start,{month:'long'}):s)+' to '+e};
+$('areas').innerHTML=D.areas.map(a=>`<article><h3>${esc(a.name)}</h3><p>${span(a)}</p><ul>${a.bullets.map(b=>`<li>${rich(b)}</li>`).join('')}</ul><button data-a="${esc(a.id)}">See all ${a.n} in the timeline</button></article>`).join('');
+$('area').innerHTML='<option value="">All projects</option>'+D.areas.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+$('tools').insertAdjacentHTML('beforeend',Object.keys(NAMES).filter(s=>D.entries.some(e=>e.s===s)).map(s=>`<button data-s="${s}" id="src-${s}" aria-pressed="false">${NAMES[s]}</button>`).join(''));
+$('cover').innerHTML=D.coverage.map(c=>`<li>${rich(c)}</li>`).join('')+`<li>Built ${fmt(D.built,{...S,year:'numeric'})}.</li>`;
+
+const draw=()=>{
+ const q=$('q').value.trim().toLowerCase(),a=$('area').value;
+ const rows=D.entries.filter(e=>(!a||e.a===a)&&(!on.src.size||on.src.has(e.s))&&(!q||(e.t+' '+(e.n||'')+' '+area[e.a]).toLowerCase().includes(q)));
+ const by=new Map();for(const e of rows){const m=e.d.slice(0,7);if(!by.has(m))by.set(m,new Map());const d=by.get(m);if(!d.has(e.d))d.set(e.d,[]);d.get(e.d).push(e)}
+ $('shown').textContent=rows.length===D.entries.length?`${rows.length} items`:`${rows.length} of ${D.entries.length} items`;
+ $('list').innerHTML=[...by].map(([m,days])=>{const seen=[...new Set([...days.values()].flat().map(e=>area[e.a]))];
+  return `<div class="month" id="m-${m}"><h3>${fmt(m+'-01',M)}</h3><p>${esc(seen.join(', '))}</p>`+[...days].map(([d,es])=>`<div class="day"><time datetime="${d}">${fmt(d,{weekday:'short',...S})}</time><ul>${es.map(e=>`<li>${e.u?`<a href="${esc(e.u)}">${esc(e.t)}</a>`:esc(e.t)}<small>${esc([NAMES[e.s],e.n,area[e.a]].filter(Boolean).join(' · '))}</small></li>`).join('')}</ul></div>`).join('')+'</div>'}).join('')||'<p>Nothing matches. Clear the search or pick another project.</p>';
+};
+const go=b=>{$('area').value=b.dataset.a;$('q').value='';on.src.clear();document.querySelectorAll('[data-s]').forEach(x=>x.setAttribute('aria-pressed','false'));draw();(b.dataset.m&&$('m-'+b.dataset.m)||$('timeline')).scrollIntoView()};
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
+ if(b.dataset.a)go(b);
+ if(b.dataset.s){const s=b.dataset.s,had=on.src.delete(s);if(!had)on.src.add(s);b.setAttribute('aria-pressed',String(!had));draw()}});
+$('q').addEventListener('input',draw);$('area').addEventListener('change',draw);
+draw();
+}
+</script></body></html>
