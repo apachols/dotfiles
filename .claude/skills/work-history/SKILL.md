@@ -13,6 +13,7 @@ that". The user does the evaluating.
 | File | What it does |
 |---|---|
 | `scripts/github.py` | Collects PRs authored, reviewed and commented on, with `gh` |
+| `scripts/slack_search.js` | Searches one person's Slack messages through the gateway, with rate-limit retries |
 | `references/sources.md` | How to query Slack, Jira, Confluence and artifacts, and where each one misleads |
 | `scripts/build.py` | Joins the data, refuses gaps and bad links, renders `assets/template.html` |
 

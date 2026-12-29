@@ -10,19 +10,29 @@ Slack, Jira and Confluence are behind the gateway MCP in codemode. Scripts start
   lines (date, title, link) and keep each call under 35,000. If the marker appears, fetch the
   missing part again.
 - **Long calls time out and return nothing.** Split the window into months, or half-months for busy
-  Slack users, with at most 4 upstream calls at once. Stop at a deadline inside the script and
-  return the windows that didn't finish.
+  Slack users. Stop at a deadline inside the script and return the windows that didn't finish.
+- **Too many calls at once get rate-limited (HTTP 429).** Run at most 2 Slack calls at once, and 4
+  for Jira and Confluence. On a 429, wait 6 seconds and retry the same page. These numbers worked
+  in practice. They aren't Slack's documented limit, so go down to 1 if 429s keep coming.
+- **A search that stopped early looks like a quiet month.** Don't write entries or `coverage` for a
+  window until it reports `ok`.
 
 ## Slack
 
 - Find the user id with the user search tool.
-- Run two searches per window, one for public and one for private channels. Both take `filters: "from:<@USERID> after:YYYY-MM-DD before:YYYY-MM-DD"`, empty
+- Use [`scripts/slack_search.js`](../scripts/slack_search.js): set its first three lines and paste it
+  into the codemode execute tool. It handles paging, 429s, the deadline and the output limit, and
+  starts with one status line per window. Rerun an `UNFINISHED` window from the day before its last
+  message. Send one of these calls at a time, because its limit of 2 applies to each call.
+- Run it twice per window, one for public and one for private channels. Both take `filters: "from:<@USERID> after:YYYY-MM-DD before:YYYY-MM-DD"`, empty
   `natural_language_query`, `sort: "timestamp"`, `limit: 20`, `include_context: false`.
 - **`after:` and `before:` exclude the day you give.** For March, use `after:` the last day of
   February and `before:` April 1.
 - Page with the cursor in `pagination_info`. A page takes about half a second.
 - Results are text. Split on `### Result`, then group by channel and thread (`thread_ts=` in the
   permalink) so a conversation becomes one entry. Drop threads under about 90 characters.
+- **To read a whole thread, pass the parent message's timestamp** (`parent=` in the script's output).
+  A reply's timestamp returns only that reply. Thread reads count toward the limit of 2.
 - Private channels: use the public-and-private search tool with `channel_types: "private_channel"`.
   **Always set `channel_types`.** The default also returns direct and group messages.
 - **Private results cover only channels the user is in.** For a coworker, that means channels the two
